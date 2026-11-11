@@ -1,0 +1,62 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "amiga-assembly",
+            "request": "launch",
+            "name": "WinUAE Debug",
+            "stopOnEntry": true,
+            "program": "${workspaceFolder}/uae/dh0/aoc_2026",
+            "remoteProgram": "SYS:aoc_2026",
+            "emulatorType": "winuae",
+            "emulatorArgs": [
+                "-s",
+                "filesystem=rw,dh0:${workspaceFolder}/uae/dh0",
+            ],
+            "preLaunchTask": "amigaassembly: build"
+        },
+        {
+            "type": "amiga-assembly",
+            "request": "launch",
+            "name": "FS-UAE Debug",
+            "stopOnEntry": true,
+            "program": "${workspaceFolder}/uae/dh0/aoc_2026",
+            "remoteProgram": "SYS:aoc_2026",
+            "emulatorType": "fs-uae",
+            "emulatorArgs": [
+                "--hard_drive_0=${workspaceFolder}/uae/dh0",
+                "--automatic_input_grab=0"
+            ],
+            "preLaunchTask": "amigaassembly: build"
+        },
+        {
+            "type": "amiga-assembly",
+            "request": "launch",
+            "name": "Copperline Debug",
+            "emulatorType": "copperline",
+            "program": "${workspaceFolder}/uae/dh0/aoc_2026",
+            "stopOnEntry": true,
+            "copperlineOptions": {
+                "factory": true
+            },
+            //"emulatorBin": "${workspaceFolder}/emulator/copperline/copperline.exe",
+            "preLaunchTask": "amigaassembly: build"
+        },
+        {
+            "type": "puae",
+            "request": "launch",
+            "name": "PUAE: A500 OCS 512k + 512k Slow",
+            "program": "${workspaceFolder}/uae/dh0/aoc_2026",
+            "fastLoad": true,
+            "stopOnEntry": false,
+            "kickstartRom": "${workspaceFolder}/roms/kick13.rom",
+            "emulatorOptions": {
+                "cpu_model": 68000,
+                "chipmem_size": 1,
+                "bogomem_size": 2,
+                "chipset": "ocs"
+            },
+            "preLaunchTask": "amigaassembly: build"
+        }
+    ]
+}
