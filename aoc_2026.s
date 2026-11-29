@@ -1,7 +1,18 @@
 HARDWARE_BASE equ $dff000
 DMACON  equ     $096
+DMACONR equ     $002
+
+; COPPER HARDWARE REGISTERS ADDRESSES
 COP1LC  equ     $080
 COPJMP1 equ     $088
+
+; BLITTER HARDWARE REGISSTERS ADDRESSES
+BLTCON0 equ     $040
+BLTCON1 equ     $042
+BLTDPTH equ     $054
+BLTDPTL equ     $056
+BLTDMOD equ     $066
+BLTSIZE equ     $058
 
 _start:
         move.l  $4.w,a6                         ; Save the execution base address (This is the base address for "exec.library")
@@ -20,47 +31,40 @@ _start:
         move.w  d0,copper_bpl_init+2
         swap    d0
         move.w  d0,copper_bpl_init+6
-        move.w  #$8180,DMACON(a5)
+        move.w  #$83c0,DMACON(a5)
 
         ;; Test our bitplane, we write a single byte ($FF) at the start of our buffer, this should show 8 COLOR01 pixels
         ;move.b  #$80,screen_buffer
         ;; Another test write #$ff to our screen_buffer+40
         ;move.b  #$ff,screen_buffer+40
 
-        move.w  #0,d0
-        move.w  #0,d1
-        bra     put_pixel
+        bsr     wait_for_blitter
 
-        move.w  #319,d0
-        move.w  #0,d1
-        bra     put_pixel
+; TEST CODE
+        move    #0,d0
+        move    #0,d1
+        bsr     put_pixel
 
-        move.w  #0,d0
-        move.w  #255,d1
-        bra     put_pixel
+        move    #319,d0
+        move    #0,d1
+        bsr     put_pixel
 
+        bsr     clear_screen
+        bsr     wait_for_blitter
         move.w  #160,d0
         move.w  #128,d1
-        bra     put_pixel
-
-        move.w  #319,d0
-        move.w  #255,d1
-        bra     put_pixel
+        bsr     put_pixel
+;END TEST CODE
 loop:
         bra     loop
-
-        ;;; Ich möchte eine Routine schreiben, welche ein Pixel anhand eines Koordinatenpaares (x,y) auf die Vordergrund
-        ;;; Farbe setzt (COLOR01). Hierfür müssen die folgenden Operationen durchgeführt werden:
-        ;;; 1. Berechne Position des Bytes welches das Pixel beeinhaltet.
-        ;;; 2. Finde das korrekte Bit, welches für den Pixel verantwortlich ist.
-        ;;; 3. Aktiviere das gefundene Bit.
-        ;;; PutPixel(x: int, y: int)
-        ;;;
-        ;;; D0 -> X Koordinate
-        ;;; D1 -> Y Koordinate
-        ;;;
-        ;;; Beispiel PutPixel(0, 0) -> Aktiviere das erste Pixel in der ersten Zeile des Bildschirms
-        ;;; Beispiel PutPixel(319, 255) -> Aktiviere das letzte Pixel unten Rechts
+        bsr     clear_screen
+        bsr     wait_for_blitter
+draw:
+        move.w  #160,d0
+        move.w  #128,d1
+        jsr     put_pixel
+        
+        bra     loop
 
 ;; PutPixel(d0: &mut X-Coordinate, d1: Y-Coordinate) -> void
 ;; Local Variables
@@ -68,19 +72,37 @@ loop:
 ;; D4 = Bitindex of the pixel
 ;; A4 = start of screen buffer
 put_pixel:
+        movem.l d2-d7/a2-a6,-(sp)
         lea     screen_buffer,a4
-        ;; Calculate the index of the pixel first
         move.w  d0,d4
         not.b   d4
-        ;; 1. Calculate the correct byte in our screen_buffer
         move.w  #40,d3
         mulu.w  d1,d3
         lsr.w   #3,d0
         add.w   d0,d3
         bset.b  d4,(a4,d3.w)
+        movem.l +(sp),d2-d7/a2-a6
         rts
 
+wait_for_blitter:
+        btst    #6,DMACONR(a5)                  ; Weird shenanigans for agnus >_<
+wait:
+        btst    #6,DMACONR(a5)
+        bne     wait
+        rts
 
+;; Clear Screen(a5: HARDWARE_BASE_ADDRESS) -> void
+;; This Route clears the screen_buffer with the help of the blitter.
+clear_screen:
+        ;0. Initialization and wait for blitter
+        bsr     wait_for_blitter
+        lea     screen_buffer,a4
+        move.w  #$0100,BLTCON0(a5)              ; Enable Channel D for writing data to the target buffer
+        move.w  #0,BLTCON1(a5)                  ; No settings necessary so we clear the register to zero
+        move.l  a4,BLTDPTH(a5)                  ; Target that we want to clear needs to be in BLTDPTH
+        move.w  #0,BLTDMOD(a5)                  ; No Modulo value necessary because we clear the whole screen and not a part of it
+        move.w  #$4014,BLTSIZE(a5)              ; Set the size to the full display size, this also starts the blit
+        rts
 
 
         section data,data_c
