@@ -25,7 +25,9 @@
             "emulatorType": "fs-uae",
             "emulatorArgs": [
                 "--hard_drive_0=${workspaceFolder}/uae/dh0",
-                "--automatic_input_grab=0"
+                "--automatic_input_grab=0",
+                "--amiga_model=A500",
+                "--kickstart_file=${workspaceFolder}/roms/kick13.rom"
             ],
             "preLaunchTask": "amigaassembly: build"
         },
