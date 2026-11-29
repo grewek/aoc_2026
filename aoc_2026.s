@@ -22,10 +22,66 @@ _start:
         move.w  d0,copper_bpl_init+6
         move.w  #$8180,DMACON(a5)
 
-       
-       
+        ;; Test our bitplane, we write a single byte ($FF) at the start of our buffer, this should show 8 COLOR01 pixels
+        ;move.b  #$80,screen_buffer
+        ;; Another test write #$ff to our screen_buffer+40
+        ;move.b  #$ff,screen_buffer+40
+
+        move.w  #0,d0
+        move.w  #0,d1
+        bra     put_pixel
+
+        move.w  #319,d0
+        move.w  #0,d1
+        bra     put_pixel
+
+        move.w  #0,d0
+        move.w  #255,d1
+        bra     put_pixel
+
+        move.w  #160,d0
+        move.w  #128,d1
+        bra     put_pixel
+
+        move.w  #319,d0
+        move.w  #255,d1
+        bra     put_pixel
 loop:
         bra     loop
+
+        ;;; Ich möchte eine Routine schreiben, welche ein Pixel anhand eines Koordinatenpaares (x,y) auf die Vordergrund
+        ;;; Farbe setzt (COLOR01). Hierfür müssen die folgenden Operationen durchgeführt werden:
+        ;;; 1. Berechne Position des Bytes welches das Pixel beeinhaltet.
+        ;;; 2. Finde das korrekte Bit, welches für den Pixel verantwortlich ist.
+        ;;; 3. Aktiviere das gefundene Bit.
+        ;;; PutPixel(x: int, y: int)
+        ;;;
+        ;;; D0 -> X Koordinate
+        ;;; D1 -> Y Koordinate
+        ;;;
+        ;;; Beispiel PutPixel(0, 0) -> Aktiviere das erste Pixel in der ersten Zeile des Bildschirms
+        ;;; Beispiel PutPixel(319, 255) -> Aktiviere das letzte Pixel unten Rechts
+
+;; PutPixel(d0: &mut X-Coordinate, d1: Y-Coordinate) -> void
+;; Local Variables
+;; D3 = Calculated Offset
+;; D4 = Bitindex of the pixel
+;; A4 = start of screen buffer
+put_pixel:
+        lea     screen_buffer,a4
+        ;; Calculate the index of the pixel first
+        move.w  d0,d4
+        not.b   d4
+        ;; 1. Calculate the correct byte in our screen_buffer
+        move.w  #40,d3
+        mulu.w  d1,d3
+        lsr.w   #3,d0
+        add.w   d0,d3
+        bset.b  d4,(a4,d3.w)
+        rts
+
+
+
 
         section data,data_c
 
@@ -59,6 +115,7 @@ copper_bpl_init:
         ; Graphics programmers favorite color :)
         dc.w    $0182,$f0f
        
+        ;; OLD CODE, Rainbow
         ;Initial Color for the Copperlist
         ;dc.w $0180, $000F
         ; Wait at 1st Line (Next Color: Red Color)
@@ -89,6 +146,7 @@ copper_bpl_init:
         ;End
         ;dc.w $7309, $FFFE
         ;dc.w $0180, $000F
+        ;; OLD CODE END, Rainbow
         dc.w    $ffff,$fffe
 
         section bss,bss_c
