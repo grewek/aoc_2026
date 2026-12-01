@@ -1,6 +1,7 @@
 HARDWARE_BASE equ $dff000
 DMACON  equ     $096
 DMACONR equ     $002
+VPOSR   equ     $004
 
 ; COPPER HARDWARE REGISTERS ADDRESSES
 COP1LC  equ     $080
@@ -13,6 +14,19 @@ BLTDPTH equ     $054
 BLTDPTL equ     $056
 BLTDMOD equ     $066
 BLTSIZE equ     $058
+
+; BLITTER HARDWARE REGISTERS VALUES
+BLTCON0_BIT_CHANNEL_D equ (1<<8)
+BLTCON0_VALUE equ BLTCON0_BIT_CHANNEL_D         ; We can OR more things together here
+BLTCON1_VALUE equ 0
+BLTCON_COMBINED_VALUE equ (BLTCON0_VALUE<<16)|BLTCON1_VALUE
+
+BLTSIZE_HEIGHT_IN_LINES equ 256
+BLTSIZE_WIDTH_IN_WORDS equ 20
+BLTSIZE_VALUE equ (BLTSIZE_HEIGHT_IN_LINES<<6)|BLTSIZE_WIDTH_IN_WORDS
+
+VPOSR_SCREEN_END_VALUE equ ($12c<<8)
+VPOSR_MASK equ  $0001ff00
 
 _start:
         move.l  $4.w,a6                         ; Save the execution base address (This is the base address for "exec.library")
@@ -40,75 +54,83 @@ _start:
 
         bsr     wait_for_blitter
 
-; TEST CODE
-        move    #0,d0
-        move    #0,d1
-        bsr     put_pixel
-
-        move    #319,d0
-        move    #0,d1
-        bsr     put_pixel
-
-        bsr     clear_screen
-        bsr     wait_for_blitter
-        move.w  #160,d0
-        move.w  #128,d1
-        bsr     put_pixel
-;END TEST CODE
+        lea     pixel_position_x,a2
 loop:
-        bra     loop
+        bsr     wait_for_frame
         bsr     clear_screen
         bsr     wait_for_blitter
 draw:
-        move.w  #160,d0
+        clr.l   d0
+        move.w  (a2),d0
         move.w  #128,d1
-        jsr     put_pixel
+        bsr     put_pixel
         
+
+        cmpi.w  #319,(a2)
+        bhs     .reset_x_position
+        addi.w  #1,(a2)
+        bra     loop
+.reset_x_position:
+        move.w  #0,(a2)
         bra     loop
 
-;; PutPixel(d0: &mut X-Coordinate, d1: Y-Coordinate) -> void
-;; Local Variables
-;; D3 = Calculated Offset
-;; D4 = Bitindex of the pixel
-;; A4 = start of screen buffer
+;; PutPixel(d0: &mut X-Coordinate, d1: &mut Y-Coordinate) -> void
+;; Local Variables (Values are overwritten):
+;; => A0 (Pointer to the Screen Buffer)
 put_pixel:
-        movem.l d2-d7/a2-a6,-(sp)
-        lea     screen_buffer,a4
-        move.w  d0,d4
-        not.b   d4
-        move.w  #40,d3
-        mulu.w  d1,d3
-        lsr.w   #3,d0
-        add.w   d0,d3
-        bset.b  d4,(a4,d3.w)
-        movem.l +(sp),d2-d7/a2-a6
+        lea     screen_buffer,a0
+        mulu.w  #40,d1
+        adda.w  d1,a0
+        move.w  d0,d1
+        lsr.w   #3,d1
+        not.b   d0
+        bset.b  d0,(a0,d1.w)
+        rts
+
+
+wait_for_frame:
+.loop_wait_left_line_300:
+        move.l  VPOSR(a5),d0
+        and.l   #VPOSR_MASK,d0
+        cmp.l   #VPOSR_SCREEN_END_VALUE,d0
+        beq     .loop_wait_left_line_300
+.loop_wait_line_300:
+        move.l  VPOSR(a5),d0
+        and.l   #VPOSR_MASK,d0
+        cmp.l   #VPOSR_SCREEN_END_VALUE,d0
+        bne     .loop_wait_line_300
+        
         rts
 
 wait_for_blitter:
         btst    #6,DMACONR(a5)                  ; Weird shenanigans for agnus >_<
-wait:
+.wait:
         btst    #6,DMACONR(a5)
-        bne     wait
+        bne     .wait
         rts
 
-;; Clear Screen(a5: HARDWARE_BASE_ADDRESS) -> void
-;; This Route clears the screen_buffer with the help of the blitter.
+;; clear_screen(a5: HARDWARE_BASE_ADDRESS) -> void
+;; Clear the screen by using the blitter
+;; __NOTE__: It is assumed that the caller waits for the BBUSY bit after clearing the screen before continuing to draw anything
+;;           into the screen_buffer. Failure to comply will lead to a race condition.
+;; Modified Blitter Hardware Registers:
+;; { BLTCON0, BLTCON1 } => Written as one longword
+;; => BLTDPTH
+;; => BLTMOD
+;; => BLTSIZE
 clear_screen:
-        ;0. Initialization and wait for blitter
-        bsr     wait_for_blitter
-        lea     screen_buffer,a4
-        move.w  #$0100,BLTCON0(a5)              ; Enable Channel D for writing data to the target buffer
-        move.w  #0,BLTCON1(a5)                  ; No settings necessary so we clear the register to zero
-        move.l  a4,BLTDPTH(a5)                  ; Target that we want to clear needs to be in BLTDPTH
-        move.w  #0,BLTDMOD(a5)                  ; No Modulo value necessary because we clear the whole screen and not a part of it
-        move.w  #$4014,BLTSIZE(a5)              ; Set the size to the full display size, this also starts the blit
+        bsr     wait_for_blitter                ; Wait for any outstanding blitter operations(BBUSY Bit) before processing the clear screen operation
+        move.l  #BLTCON_COMBINED_VALUE,BLTCON0(a5) ; Enable Channel D for writing data to the target buffer
+        move.l  #screen_buffer,BLTDPTH(a5)      ; Target that we want to clear needs to be in BLTDPTH
+        move.w  #0,BLTDMOD(a5)                  ; We set a blitter modulo of 0 to clear the whole screen.
+        move.w  #BLTSIZE_VALUE,BLTSIZE(a5)      ; Set the size to the full display size, this also starts the blit
         rts
 
 
         section data,data_c
 
 copper_list:
-        ;; Copperlist initilization
+        ;; Copperlist initialization
 
         ;; Load BPLxPTH/L with the correct pointer value, the values here are just dummy values as we don't
         ;; know the position until the loader of the amiga os loads our code.
@@ -171,6 +193,8 @@ copper_bpl_init:
         ;; OLD CODE END, Rainbow
         dc.w    $ffff,$fffe
 
+
+pixel_position_x: dc.w 0
         section bss,bss_c
 screen_buffer:
         ds.b    10240                           ;Screenbuffer, as we only have one bit per plane every byte can store 8 pixels per byte
