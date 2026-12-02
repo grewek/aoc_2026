@@ -62,12 +62,12 @@ loop:
 draw:
         move.w  #0,d0
         move.w  #2,d1
-        move.w  #0,d2
+        move.w  #'A',d2
         bsr     draw_glyph
         
         move.w  #1,d0
         move.w  #2,d1
-        move.w  #1,d2
+        move.w  #'B',d2
         bsr     draw_glyph
         clr.l   d0
 
@@ -85,7 +85,7 @@ draw:
         bra     loop
 
 
-;; DrawGlyph(d0: cell_index, d1: text_row_index, d2: glyhp_index)
+;; DrawGlyph(d0: cell_index, d1: text_row_index, d2: ascii_code)
 ;; Local Variables
 ;; => A0 (Pointer to source bitmap)
 ;; => A1 (Pointer to screen_buffer)
@@ -96,9 +96,13 @@ draw_glyph:
         lea     glyph_a,a0
         lea     screen_buffer,a1
         
+        ;; Derive the correct glyph index from the ASCII code
+        subi.b #'A',d2
+        
         ;; Calculate the glyph starting point from glyph index
         mulu.w  #8,d2
         adda.w  d2,a0
+        
         ;; Calculate row and cell index
         ;; We can use d0 for these calculations
         ;; we add the result of this onto the screen_buffer
