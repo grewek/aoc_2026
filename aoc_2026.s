@@ -60,19 +60,65 @@ loop:
         bsr     clear_screen
         bsr     wait_for_blitter
 draw:
+        move.w  #0,d0
+        move.w  #2,d1
+        move.w  #0,d2
+        bsr     draw_glyph
+        
+        move.w  #1,d0
+        move.w  #2,d1
+        move.w  #1,d2
+        bsr     draw_glyph
         clr.l   d0
-        move.w  (a2),d0
-        move.w  #128,d1
-        bsr     put_pixel
+
+        ;move.w  (a2),d0
+        ;move.w  #128,d1
+        ;bsr     put_pixel
         
 
-        cmpi.w  #319,(a2)
-        bhs     .reset_x_position
-        addi.w  #1,(a2)
+        ;cmpi.w  #319,(a2)
+        ;bhs     .reset_x_position
+        ;addi.w  #1,(a2)
         bra     loop
 .reset_x_position:
         move.w  #0,(a2)
         bra     loop
+
+
+;; DrawGlyph(d0: cell_index, d1: text_row_index, d2: glyhp_index)
+;; Local Variables
+;; => A0 (Pointer to source bitmap)
+;; => A1 (Pointer to screen_buffer)
+;; => D0 (Loop Counter)
+draw_glyph:
+        movem.w d2,-(a7)
+        ;; Initialize Variables
+        lea     glyph_a,a0
+        lea     screen_buffer,a1
+        
+        ;; Calculate the glyph starting point from glyph index
+        mulu.w  #8,d2
+        adda.w  d2,a0
+        ;; Calculate row and cell index
+        ;; We can use d0 for these calculations
+        ;; we add the result of this onto the screen_buffer
+        ;; so we don't need the x value anylonger.
+        mulu.w  #320,d1
+        adda.w  d1,a1
+        adda.w  d0,a1
+
+        ;; Start of loop
+        move.l  #7,d0                           ;D0 = index
+.copy_loop:
+        ;; Retrieve the byte from a0 and increment it to point at the next byte, then put the read byte into the screen_buffer
+        move.b  (a0)+,(a1)
+        ;; advance a1 by 40 bytes
+        adda.l  #40,a1
+        ;; do
+        dbra    d0,.copy_loop
+        
+        movem.w (a7)+,d2
+        rts
 
 ;; PutPixel(d0: &mut X-Coordinate, d1: &mut Y-Coordinate) -> void
 ;; Local Variables (Values are overwritten):
@@ -195,6 +241,27 @@ copper_bpl_init:
 
 
 pixel_position_x: dc.w 0
+
+
+
+glyph_a:
+        dc.b    %00011000
+        dc.b    %00100100
+        dc.b    %01000010
+        dc.b    %01000010
+        dc.b    %01111110
+        dc.b    %01000010
+        dc.b    %01000010
+        dc.b    %00000000
+glyph_b:
+        dc.b    %01111100
+        dc.b    %01000010
+        dc.b    %01000100
+        dc.b    %01111000
+        dc.b    %01000100
+        dc.b    %01000010
+        dc.b    %01111100
+        dc.b    %00000000
         section bss,bss_c
 screen_buffer:
         ds.b    10240                           ;Screenbuffer, as we only have one bit per plane every byte can store 8 pixels per byte
