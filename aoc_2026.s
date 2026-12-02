@@ -84,6 +84,26 @@ draw:
         move.w  #0,(a2)
         bra     loop
 
+;; DrawString(a2: *Text, d3: start_x, d4: start_y)
+draw_string:
+;; while *a2 != 0
+.loop:
+;;    d2 = *a2
+        move.b (a2)+,d2
+;;    call DrawGlyph(d3, d4, d2)
+        move.w d3,d0
+        move.w d4,d1
+        bsr draw_glyph
+;;    a2 = a2 + 1
+;;    d0 = d0 + 1
+        cmp.b #39,d3
+        bne .continue
+;;    if d0 > 255
+;;      d4 = d4 + 1
+;;      d3 = 0
+.continue
+        beq .loop
+        rts
 
 ;; DrawGlyph(d0: cell_index, d1: text_row_index, d2: ascii_code)
 ;; Local Variables
@@ -97,7 +117,7 @@ draw_glyph:
         lea     screen_buffer,a1
         
         ;; Derive the correct glyph index from the ASCII code
-        subi.b #'A',d2
+        subi.b  #'A',d2
         
         ;; Calculate the glyph starting point from glyph index
         mulu.w  #8,d2
